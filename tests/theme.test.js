@@ -13,9 +13,9 @@ describe("theme", () => {
     const button = { textContent: "" };
     applyTheme(root, button, "light");
     expect(root.setAttribute).toHaveBeenCalledWith("data-theme", "light");
-    expect(button.textContent).toBe("ダーク");
+    expect(button.textContent).toBe("◐");
     applyTheme(root, button, "dark");
     expect(root.removeAttribute).toHaveBeenCalledWith("data-theme");
-    expect(button.textContent).toBe("ライト");
+    expect(button.textContent).toBe("◐");
   });
 });
