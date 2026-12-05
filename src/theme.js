@@ -1,6 +1,5 @@
 // Theme handling: same behavior as the health and tweet sites (dark by
-// default, data-theme="light" on <html>, the button label shows the
-// target theme).
+// default, data-theme="light" on <html>, the button shows the ◐ icon, same as /tasks).
 export const THEME_KEY = "alarm-theme";
 
 export function resolveTheme(stored) {
@@ -17,5 +16,5 @@ export function applyTheme(root, button, theme) {
   } else {
     root.removeAttribute("data-theme");
   }
-  button.textContent = theme === "light" ? "ダーク" : "ライト";
+  button.textContent = "◐";
 }
