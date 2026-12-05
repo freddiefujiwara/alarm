@@ -1098,15 +1098,23 @@ $("share-issue").addEventListener("click", issueShare);
 $("share-reissue").addEventListener("click", issueShare);
 $("share-revoke").addEventListener("click", revokeShare);
 shareCopyBtn.addEventListener("click", async () => {
+  const url = shareUrlEl.value;
+  if (!url) return;
+  let copied = false;
   try {
-    await navigator.clipboard.writeText(shareUrlEl.value);
-    shareCopyBtn.textContent = "コピーしました";
-    setTimeout(() => {
-      shareCopyBtn.textContent = "URLをコピー";
-    }, 2000);
+    await navigator.clipboard.writeText(url);
+    copied = true;
   } catch {
+    shareUrlEl.focus();
     shareUrlEl.select();
+    try { copied = document.execCommand("copy") === true; } catch { /* Manual copy remains available. */ }
   }
+  if (shareUrlEl.value !== url) return;
+  shareCopyBtn.textContent = copied ? "コピーしました" : "URLをコピー";
+  shareStatusEl.textContent = copied ? "" : "コピーできませんでした。URLを長押ししてコピーしてください。";
+  if (copied) setTimeout(() => {
+    if (shareUrlEl.value === url) shareCopyBtn.textContent = "URLをコピー";
+  }, 2000);
 });
 
 // Boot starts on the loading screen, not the sign-in gate: while
