@@ -1111,7 +1111,7 @@ shareCopyBtn.addEventListener("click", async () => {
   }
   if (shareUrlEl.value !== url) return;
   shareCopyBtn.textContent = copied ? "コピーしました" : "URLをコピー";
-  shareStatusEl.textContent = copied ? "" : "コピーできませんでした。URLを長押ししてコピーしてください。";
+  shareCardErrorEl.textContent = copied ? "" : "コピーできませんでした。URLを長押ししてコピーしてください。";
   if (copied) setTimeout(() => {
     if (shareUrlEl.value === url) shareCopyBtn.textContent = "URLをコピー";
   }, 2000);
