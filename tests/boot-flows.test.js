@@ -193,4 +193,46 @@ describe("share link card", () => {
     $("share-revoke").click();
     await until(() => $("share-card-error").textContent.includes("無効化に失敗しました"));
   });
+
+  describe("copy button", () => {
+    async function issueLink() {
+      await boot({ issue_share: issued });
+      await until(() => $("share-issue").disabled === false);
+      $("share-issue").click();
+      await until(() => $("share-issued-view").hidden === false);
+    }
+    const setClipboard = (writeText) => Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    afterEach(() => {
+      delete navigator.clipboard;
+      delete document.execCommand;
+    });
+
+    it("copies via the clipboard API and shows the confirmation", async () => {
+      const writeText = vi.fn(async () => {});
+      setClipboard(writeText);
+      await issueLink();
+      $("share-copy").click();
+      await until(() => $("share-copy").textContent === "コピーしました");
+      expect(writeText).toHaveBeenCalledWith($("share-url").value);
+      expect($("share-card-error").textContent).toBe("");
+    });
+
+    it("falls back to execCommand when the clipboard API fails", async () => {
+      setClipboard(async () => { throw new Error("denied"); });
+      document.execCommand = vi.fn(() => true);
+      await issueLink();
+      $("share-copy").click();
+      await until(() => $("share-copy").textContent === "コピーしました");
+      expect(document.execCommand).toHaveBeenCalledWith("copy");
+    });
+
+    it("shows a manual-copy hint when every copy method fails", async () => {
+      setClipboard(async () => { throw new Error("denied"); });
+      document.execCommand = vi.fn(() => { throw new Error("unsupported"); });
+      await issueLink();
+      $("share-copy").click();
+      await until(() => $("share-card-error").textContent.includes("コピーできませんでした"));
+      expect($("share-copy").textContent).toBe("URLをコピー");
+    });
+  });
 });
