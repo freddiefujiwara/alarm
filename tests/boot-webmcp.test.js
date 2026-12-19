@@ -1,0 +1,39 @@
+import { describe, it, expect, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Booting the page registers the WebMCP tools once, and they read
+// through the page's own signed-in API call.
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+
+describe("boot WebMCP registration", () => {
+  it("registers the read-only tools at startup and uses the saved session", async () => {
+    document.documentElement.innerHTML = html
+      .replace(/<script[\s\S]*?<\/script>/g, "")
+      .replace(/<!doctype html>/i, "");
+    localStorage.clear();
+    const registered = [];
+    document.modelContext = { registerTool: (tool) => registered.push(tool) };
+    const fetchMock = vi.fn(async () => ({ json: async () => ({ ok: true, alarms: [], rules: [] }) }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await import("../src/main.js");
+    expect(registered.map((t) => t.name)).toEqual([
+      "list_alarms",
+      "list_recurring_rules",
+      "list_command_presets",
+    ]);
+    const listAlarms = registered[0];
+    expect((await listAlarms.execute({})).error).toMatch(/Not signed in/);
+
+    localStorage.setItem("alarm-session-token", "saved-session");
+    window.dispatchEvent(new Event("load"));
+    fetchMock.mockClear();
+    expect(await listAlarms.execute({})).toEqual({ total: 0, alarms: [] });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({ action: "list", session_token: "saved-session" });
+    delete document.modelContext;
+  });
+});
