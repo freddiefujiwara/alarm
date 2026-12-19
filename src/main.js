@@ -40,6 +40,8 @@ import {
   saveSessionEmail,
   clearSavedSession,
 } from "./session.js";
+import { registerWebMcpTools } from "./webmcp.js";
+import { buildAlarmTools } from "./webmcpTools.js";
 
 if (isStagingBuild()) {
   showStagingBanner();
@@ -989,6 +991,17 @@ logoutBtn.addEventListener("click", () => {
   gateErrorEl.textContent = "";
   showGate();
 });
+
+// WebMCP: let an AI agent in the browser read the alarm list, the
+// recurring rules and the preset names through the same API calls
+// the page makes. Read-only; does nothing in browsers without WebMCP.
+registerWebMcpTools(
+  buildAlarmTools({
+    api,
+    isReady: () => Boolean(shareToken || sessionToken),
+    catalog,
+  }),
+);
 
 window.addEventListener("load", () => {
   // A #share= link skips the sign-in gate entirely: the share token

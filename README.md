@@ -50,6 +50,21 @@ Catalog shape (values below are dummies):
 For local development, copy the same values into `.env.local`
 (git-ignored) and run `npm run dev`.
 
+## WebMCP tools (read-only)
+
+On browsers that support [WebMCP](https://developer.chrome.com/docs/ai/webmcp)
+(a Chrome origin trial; it needs the flag or an origin-trial token),
+the page registers these tools so an AI agent in the browser can read
+what the list tab shows without clicking. They use the page's own
+signed-in session (or share link) and change nothing. In other
+browsers nothing happens (`src/webmcp.js`, `src/webmcpTools.js`).
+
+- `list_alarms`: one-time alarms (time and a label per command).
+- `list_recurring_rules`: recurring rules (time, weekdays, end date,
+  skipped dates, command labels).
+- `list_command_presets`: names of the speakers, YouTube targets,
+  devices and groups the form offers (labels only, no paths or hosts).
+
 ## Development
 
 ```bash
