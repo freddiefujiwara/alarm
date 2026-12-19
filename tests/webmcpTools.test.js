@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { buildAlarmTools, clampLimit } from "../src/webmcpTools.js";
+import { buildAlarmTools, clampLimit, commandLabel, CUSTOM_COMMAND_LABEL } from "../src/webmcpTools.js";
 import { registerWebMcpTools } from "../src/webmcp.js";
 
 const catalog = {
@@ -130,10 +130,65 @@ describe("alarm WebMCP tools", () => {
 
   it("trim very long command labels and tolerate odd payloads", async () => {
     const long = "x".repeat(500);
-    const { byName } = tools(async () => ({ ok: true, alarms: [{ time: "t", commands: ["/" + long] }], rules: "nope" }));
+    const { byName } = tools(async () => ({
+      ok: true,
+      alarms: [{ time: "t", commands: ["speak -h 192.0.2.1 -v 60 -s " + long] }],
+      rules: "nope",
+    }));
     const out = await byName.list_alarms.execute({});
     expect(out.alarms[0].commands[0].length).toBe(301);
     expect(await byName.list_recurring_rules.execute({})).toEqual({ total: 0, rules: [] });
+  });
+
+  it("never return raw command paths, hosts or command strings", async () => {
+    const raw = [
+      "switchbot-command -d ABCDEF123 turnOn",
+      "/speak/-h/198.51.100.7/-v/50/-s/secret",
+      "/hue/off/-h/203.0.113.9",
+    ];
+    const { byName } = tools(async () => ({
+      ok: true,
+      alarms: [{ time: "20261224-06:30", commands: raw }],
+      rules: [{ id: "r1", time: "06:00", weekdays: [1], commands: raw }],
+    }));
+    const alarms = await byName.list_alarms.execute({});
+    const rules = await byName.list_recurring_rules.execute({});
+    expect(alarms.alarms[0].commands).toEqual([
+      CUSTOM_COMMAND_LABEL,
+      CUSTOM_COMMAND_LABEL,
+      CUSTOM_COMMAND_LABEL,
+    ]);
+    expect(rules.rules[0].commands).toEqual(alarms.alarms[0].commands);
+    const text = JSON.stringify([alarms, rules]);
+    for (const leak of ["ABCDEF123", "198.51.100", "203.0.113", "switchbot", "/hue"]) {
+      expect(text).not.toContain(leak);
+    }
+  });
+
+  it("commandLabel keeps the page's display labels for known presets", () => {
+    expect(commandLabel("/fan/turnOff", catalog)).toBe("Fan Off");
+    expect(commandLabel("youtube-play -h 192.0.2.2 -v 30 -i abc123", catalog)).toBe("YouTube（TV・音量30）: abc123");
+    expect(commandLabel("/unknown/path", catalog)).toBe(CUSTOM_COMMAND_LABEL);
+    expect(commandLabel(null, catalog)).toBe(CUSTOM_COMMAND_LABEL);
+  });
+
+  it("every tool, presets included, returns { error } when not signed in", async () => {
+    const { api, list } = tools(async () => ({ ok: true, alarms: [], rules: [] }), false);
+    for (const t of list) {
+      const out = await t.execute({});
+      expect(out).toEqual({ error: expect.stringMatching(/Not signed in/) });
+    }
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it("drop the answer when the page signs out while a call is in flight", async () => {
+    let ready = true;
+    const api = vi.fn(async () => {
+      ready = false;
+      return { ok: true, alarms: [{ time: "t", commands: [] }], rules: [] };
+    });
+    const [listAlarms] = buildAlarmTools({ api, isReady: () => ready, catalog });
+    expect((await listAlarms.execute({})).error).toMatch(/Not signed in/);
   });
 
   it("clampLimit keeps the limit between 1 and 100", () => {

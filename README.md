@@ -58,6 +58,10 @@ the page registers these tools so an AI agent in the browser can read
 what the list tab shows without clicking. They use the page's own
 signed-in session (or share link) and change nothing. In other
 browsers nothing happens (`src/webmcp.js`, `src/webmcpTools.js`).
+Every tool answers `{ error }` unless the signed-in view is on screen
+(after logout or once a share link has expired they return nothing),
+and commands come back only as display labels: a command that matches
+no preset is shown as `カスタムコマンド`, never as its raw path.
 
 - `list_alarms`: one-time alarms (time and a label per command).
 - `list_recurring_rules`: recurring rules (time, weekdays, end date,

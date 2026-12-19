@@ -109,6 +109,10 @@ let commands = [];
 let shareToken = null;
 let issuedShare = null;
 let shareTimer = null;
+// True only while the signed-in view (owner or share) is on screen.
+// The WebMCP tools answer only then: the gate, the expired-share
+// screen and a logout all turn it off.
+let mainViewShown = false;
 
 let theme = resolveTheme(localStorage.getItem(THEME_KEY));
 applyTheme(document.documentElement, themeBtn, theme);
@@ -233,6 +237,7 @@ document.querySelectorAll("[data-main-tab]").forEach((btn) => {
 });
 
 function showShareExpired() {
+  mainViewShown = false;
   loadingEl.hidden = true;
   gateEl.hidden = true;
   mainTabsEl.hidden = true;
@@ -902,6 +907,7 @@ shareCopyBtn.addEventListener("click", async () => {
 // hides the loading screen and lands on exactly one of
 // gate / expired / main.
 function showMain(email) {
+  mainViewShown = true;
   loadingEl.hidden = true;
   gateEl.hidden = true;
   shareExpiredEl.hidden = true;
@@ -918,6 +924,7 @@ function showMain(email) {
 }
 
 function showShareMain() {
+  mainViewShown = true;
   loadingEl.hidden = true;
   gateEl.hidden = true;
   shareExpiredEl.hidden = true;
@@ -935,6 +942,7 @@ function showShareMain() {
 }
 
 function showGate() {
+  mainViewShown = false;
   loadingEl.hidden = true;
   gateEl.hidden = false;
   mainTabsEl.hidden = true;
@@ -995,10 +1003,12 @@ logoutBtn.addEventListener("click", () => {
 // WebMCP: let an AI agent in the browser read the alarm list, the
 // recurring rules and the preset names through the same API calls
 // the page makes. Read-only; does nothing in browsers without WebMCP.
+// The tools answer only while the signed-in view is shown, the same
+// condition under which the screen itself shows the lists.
 registerWebMcpTools(
   buildAlarmTools({
     api,
-    isReady: () => Boolean(shareToken || sessionToken),
+    isReady: () => mainViewShown && Boolean(shareToken || sessionToken),
     catalog,
   }),
 );

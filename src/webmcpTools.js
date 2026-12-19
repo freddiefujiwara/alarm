@@ -19,6 +19,10 @@ const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
 const MAX_TEXT = 300;
 const NOT_READY = "Not signed in. Sign in on the alarm page (or open a share link) first.";
+// What a command that matches no catalog preset is called. The page
+// would show such a command as its raw path (which can carry device
+// ids and LAN hosts); the tools never return that path.
+export const CUSTOM_COMMAND_LABEL = "カスタムコマンド";
 
 const limitSchema = {
   type: "integer",
@@ -39,10 +43,18 @@ function trim(text) {
   return s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}…` : s;
 }
 
+// A display label for one stored command: the speaker / YouTube /
+// preset label the page shows, or CUSTOM_COMMAND_LABEL when the page
+// would fall back to the raw command path.
+export function commandLabel(command, catalog) {
+  const raw = fromWireCommand(command);
+  const label = describeCommand(raw, catalog);
+  if (label === raw || label === String(command ?? "")) return CUSTOM_COMMAND_LABEL;
+  return trim(label);
+}
+
 function describeCommands(commands, catalog) {
-  return (Array.isArray(commands) ? commands : []).map((c) =>
-    trim(describeCommand(fromWireCommand(c), catalog)),
-  );
+  return (Array.isArray(commands) ? commands : []).map((c) => commandLabel(c, catalog));
 }
 
 // Run one read action through the page's API and return its payload,
@@ -52,6 +64,8 @@ async function read(api, isReady, body) {
   if (!isReady()) return { error: NOT_READY };
   try {
     const res = await api(body);
+    // Signed out (logout, expired share) while the call was in flight.
+    if (!isReady()) return { error: NOT_READY };
     if (!res || !res.ok) {
       return { error: `alarm-gas returned an error: ${(res && res.error) || "unknown error"}` };
     }
@@ -65,7 +79,8 @@ async function read(api, isReady, body) {
  * Build the alarm page's WebMCP tools.
  * @param {object} deps
  * @param {(body: object) => Promise<object>} deps.api  the page's authenticated API call
- * @param {() => boolean} deps.isReady  true once an owner session or share token is set
+ * @param {() => boolean} deps.isReady  true only while the page shows the signed-in
+ *   view (owner session or a live share link); every tool returns { error } otherwise
  * @param {object} deps.catalog  the command catalog (CONFIG.COMMANDS)
  */
 export function buildAlarmTools({ api, isReady, catalog }) {
@@ -135,6 +150,7 @@ export function buildAlarmTools({ api, isReady, catalog }) {
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       annotations: { readOnlyHint: true },
       async execute() {
+        if (!isReady()) return { error: NOT_READY };
         const cat = catalog || {};
         const labels = (items) => (Array.isArray(items) ? items : []).map((i) => String(i?.label ?? ""));
         const withActions = (items) =>

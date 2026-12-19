@@ -34,6 +34,33 @@ describe("boot WebMCP registration", () => {
     expect(await listAlarms.execute({})).toEqual({ total: 0, alarms: [] });
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body).toMatchObject({ action: "list", session_token: "saved-session" });
+
+    // Logging out turns every tool off, presets included.
+    document.getElementById("logout").click();
+    fetchMock.mockClear();
+    for (const tool of registered) {
+      expect((await tool.execute({})).error).toMatch(/Not signed in/);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // A share link works while it is live...
+    window.location.hash = "#share=share-tok";
+    window.dispatchEvent(new Event("load"));
+    expect((await registered[2].execute({})).error).toBeUndefined();
+
+    // ...and once the screen shows the share as expired, the tools stop
+    // answering too, without another backend call.
+    fetchMock.mockImplementation(async () => ({
+      json: async () => ({ ok: false, error: "invalid share session" }),
+    }));
+    document.getElementById("reload").click();
+    await vi.waitFor(() => expect(document.getElementById("share-expired").hidden).toBe(false));
+    fetchMock.mockClear();
+    for (const tool of registered) {
+      expect((await tool.execute({})).error).toMatch(/Not signed in/);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    window.location.hash = "";
     delete document.modelContext;
   });
 });
