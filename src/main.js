@@ -42,6 +42,7 @@ import {
 } from "./session.js";
 import { registerWebMcpTools } from "./webmcp.js";
 import { buildAlarmTools } from "./webmcpTools.js";
+import { buildAlarmWriteTools } from "./webmcpWriteTools.js";
 
 if (isStagingBuild()) {
   showStagingBanner();
@@ -113,6 +114,13 @@ let shareTimer = null;
 // The WebMCP tools answer only then: the gate, the expired-share
 // screen and a logout all turn it off.
 let mainViewShown = false;
+// Bumped on every switch between the signed-in, share, gate and
+// expired views, so a WebMCP call can tell that the session it started
+// with is no longer the one on screen.
+let sessionEpoch = 0;
+// When the open share link runs out (from the backend's _share), or
+// null while it is not known.
+let shareExpiresAt = null;
 
 let theme = resolveTheme(localStorage.getItem(THEME_KEY));
 applyTheme(document.documentElement, themeBtn, theme);
@@ -238,6 +246,7 @@ document.querySelectorAll("[data-main-tab]").forEach((btn) => {
 
 function showShareExpired() {
   mainViewShown = false;
+  sessionEpoch += 1;
   loadingEl.hidden = true;
   gateEl.hidden = true;
   mainTabsEl.hidden = true;
@@ -250,6 +259,7 @@ function showShareExpired() {
 
 function updateShareBanner(res) {
   if (!shareToken || !res || !res._share) return;
+  shareExpiresAt = res._share.expires_at ?? null;
   shareBannerEl.textContent = `一時リンクで表示中です（${formatShareExpiry(res._share.expires_at)} まで有効）`;
   shareBannerEl.hidden = false;
 }
@@ -908,6 +918,7 @@ shareCopyBtn.addEventListener("click", async () => {
 // gate / expired / main.
 function showMain(email) {
   mainViewShown = true;
+  sessionEpoch += 1;
   loadingEl.hidden = true;
   gateEl.hidden = true;
   shareExpiredEl.hidden = true;
@@ -925,6 +936,8 @@ function showMain(email) {
 
 function showShareMain() {
   mainViewShown = true;
+  sessionEpoch += 1;
+  shareExpiresAt = null;
   loadingEl.hidden = true;
   gateEl.hidden = true;
   shareExpiredEl.hidden = true;
@@ -943,6 +956,7 @@ function showShareMain() {
 
 function showGate() {
   mainViewShown = false;
+  sessionEpoch += 1;
   loadingEl.hidden = true;
   gateEl.hidden = false;
   mainTabsEl.hidden = true;
@@ -1000,18 +1014,52 @@ logoutBtn.addEventListener("click", () => {
   showGate();
 });
 
+// The session the WebMCP tools act as: the current epoch while the
+// signed-in view is on screen with a session that is still the one
+// saved on this device (owner) or still the one in the address and not
+// past its expiry (share link); null otherwise.
+function webMcpSession() {
+  if (!mainViewShown) return null;
+  if (shareToken) {
+    if (parseShareToken(window.location.hash) !== shareToken) return null;
+    if (shareExpiresAt !== null && shareSecondsLeft(shareExpiresAt, Date.now()) === 0) return null;
+    return sessionEpoch;
+  }
+  if (sessionToken && loadSavedSessionToken() === sessionToken) return sessionEpoch;
+  return null;
+}
+
 // WebMCP: let an AI agent in the browser read the alarm list, the
-// recurring rules and the preset names through the same API calls
-// the page makes. Read-only; does nothing in browsers without WebMCP.
-// The tools answer only while the signed-in view is shown, the same
-// condition under which the screen itself shows the lists.
-registerWebMcpTools(
-  buildAlarmTools({
+// recurring rules and the preset names, and make the same writes the
+// screen makes, through the same API calls the page makes. Does nothing
+// in browsers without WebMCP. The tools answer only while the
+// signed-in view is shown with the session saved on this device.
+registerWebMcpTools([
+  ...buildAlarmTools({
     api,
-    isReady: () => mainViewShown && Boolean(shareToken || sessionToken),
+    isReady: () => webMcpSession() !== null,
     catalog,
   }),
-);
+  ...buildAlarmWriteTools({
+    api,
+    session: webMcpSession,
+    catalog,
+    // A dead session found by a tool ends it on screen the same way
+    // the screen's own writes do.
+    onAuthError: (res) => {
+      if (isShareAuthError(res)) {
+        showShareExpired();
+        return true;
+      }
+      if (isSessionAuthError(res)) {
+        expireSession();
+        return true;
+      }
+      return false;
+    },
+    refresh: (what) => (what === "rules" ? loadRules() : loadList()),
+  }),
+]);
 
 window.addEventListener("load", () => {
   // A #share= link skips the sign-in gate entirely: the share token

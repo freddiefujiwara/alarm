@@ -9,7 +9,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 
 describe("boot WebMCP registration", () => {
-  it("registers the read-only tools at startup and uses the saved session", async () => {
+  it("registers the tools at startup and uses the saved session", async () => {
     document.documentElement.innerHTML = html
       .replace(/<script[\s\S]*?<\/script>/g, "")
       .replace(/<!doctype html>/i, "");
@@ -24,6 +24,12 @@ describe("boot WebMCP registration", () => {
       "list_alarms",
       "list_recurring_rules",
       "list_command_presets",
+      "add_alarm",
+      "delete_alarm",
+      "add_recurring_rule",
+      "update_recurring_rule",
+      "set_rule_exceptions",
+      "delete_recurring_rule",
     ]);
     const listAlarms = registered[0];
     expect((await listAlarms.execute({})).error).toMatch(/Not signed in/);
